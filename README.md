@@ -1,4 +1,4 @@
-# Ebonhold Gather 0.2.1
+# Ebonhold Gather 
 
 An English-language gathering helper for the Wrath of the Lich King 3.3.5 client.
 
