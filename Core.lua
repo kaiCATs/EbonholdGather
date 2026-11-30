@@ -1,6 +1,6 @@
 local EHG = EbonholdGather
 
-EHG.version = "0.2.6"
+EHG.version = "0.2.7"
 EHG.filter = "all"
 EHG.zoneFilter = nil
 EHG.currentTab = "nodes"
@@ -12,6 +12,10 @@ EHG.selectedResourceID = nil
 local ADDON_NAME = "EbonholdGather"
 local ICON_ROOT = "Interface\\AddOns\\EbonholdGather\\Artwork\\"
 local SKIN_ICON_FALLBACK = "Interface\\Icons\\INV_Misc_LeatherScrap_03"
+local MINIMAP_RING_COLOR = { 0.10, 0.78, 0.91, 1 }
+local minimapNodeCache = {}
+local minimapCacheMapKey
+local minimapCacheUntil = 0
 local pendingGather
 local eventFrame
 
@@ -250,11 +254,19 @@ end
 local function createMapPin(parent, list, index)
     local pin = list[index]
     if pin then return pin end
-    pin = CreateFrame("Button", nil, parent)
-    pin:SetWidth(14)
-    pin:SetHeight(14)
+    -- Minimap themes skin Buttons as addon launchers and add their own rings.
+    local isMinimap = parent == Minimap
+    pin = CreateFrame(isMinimap and "Frame" or "Button", nil, parent)
+    if isMinimap then pin:EnableMouse(true) end
+    local size = isMinimap and 12 or 14
+    pin:SetWidth(size)
+    pin:SetHeight(size)
     pin.texture = pin:CreateTexture(nil, "ARTWORK")
     pin.texture:SetAllPoints(pin)
+    if parent == Minimap then
+        pin.texture:SetTexture(ICON_ROOT .. "MinimapRing.tga")
+        pin.texture:SetVertexColor(unpack(MINIMAP_RING_COLOR))
+    end
     pin.label = pin:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     pin.label:SetPoint("TOPLEFT", pin, "TOPRIGHT", 0, 1)
     pin.label:SetTextColor(1, 1, 1, 1)
@@ -321,6 +333,19 @@ function EHG.RefreshMinimap()
         return
     end
 
+    -- Cache the filtered zone list; only project nearby pins on each frame.
+    local currentTime = now()
+    if minimapCacheMapKey ~= mapKey or currentTime >= minimapCacheUntil then
+        minimapNodeCache = {}
+        minimapCacheMapKey = mapKey
+        minimapCacheUntil = currentTime + 0.5
+        for _, entry in ipairs(EHG.db.nodes) do
+            if mapMatches(entry, mapKey) then
+                minimapNodeCache[#minimapNodeCache + 1] = entry
+            end
+        end
+    end
+
     local radius = minimapRadius()
     local facing = 0
     local rotate = GetCVar and GetCVar("rotateMinimap") == "1"
@@ -329,7 +354,7 @@ function EHG.RefreshMinimap()
     local miniWidth, miniHeight = Minimap:GetWidth() / 2, Minimap:GetHeight() / 2
     local index = 0
 
-    for _, entry in ipairs(EHG.db.nodes) do
+    for _, entry in ipairs(minimapNodeCache) do
         if entry.mapKey == mapKey and mapMatches(entry, mapKey) then
             local dx = (entry.x - playerX) * size[1]
             local dy = (entry.y - playerY) * size[2]
@@ -344,11 +369,8 @@ function EHG.RefreshMinimap()
                 local pin = createMapPin(Minimap, EHG.miniPins, index)
                 pin.entry = entry
                 pin.label:SetText("")
-                pin.texture:SetTexture(EHG.GetTexturePath(entry))
                 pin:ClearAllPoints()
                 pin:SetPoint("CENTER", Minimap, "CENTER", dx / radius * miniWidth, -dy / radius * miniHeight)
-                pin:SetWidth(12)
-                pin:SetHeight(12)
                 pin:Show()
             end
         end
@@ -358,6 +380,7 @@ function EHG.RefreshMinimap()
 end
 
 function EHG.RefreshMaps()
+    minimapCacheUntil = 0
     if EHG.RefreshWorldMap then EHG.RefreshWorldMap() end
     if EHG.RefreshMinimap then EHG.RefreshMinimap() end
 end
@@ -429,12 +452,9 @@ local function handleEvent(_, event, ...)
             eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
             eventFrame:RegisterEvent("MINIMAP_ZONE_CHANGED")
             eventFrame:RegisterEvent("MINIMAP_UPDATE_ZOOM")
-            eventFrame:SetScript("OnUpdate", function(self, elapsed)
-                self.elapsed = (self.elapsed or 0) + elapsed
-                if self.elapsed >= 0.5 then
-                    self.elapsed = 0
-                    EHG.RefreshMinimap()
-                end
+            -- Follow the player every rendered frame, without half-second jumps.
+            eventFrame:SetScript("OnUpdate", function()
+                EHG.RefreshMinimap()
             end)
             if WorldMapFrame and WorldMapFrame.HookScript then
                 WorldMapFrame:HookScript("OnShow", EHG.RefreshWorldMap)

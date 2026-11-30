@@ -2,7 +2,7 @@
 ## Title: Ebonhold Gather
 ## Notes: Learns herb, ore, and skinning locations from successful gathering on Ebonhold.
 ## Author: Ebonhold Gather contributors
-## Version: 0.2.6
+## Version: 0.2.7
 ## X-License: GPL-2.0-or-later
 ## X-Category: Gathering
 ## SavedVariables: EbonholdGatherDB
