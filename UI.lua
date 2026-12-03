@@ -53,6 +53,103 @@ local function makeButton(parent, label, x, y, width, height, onClick)
     return button
 end
 
+function EHG.ShowShareDialog(mode)
+    local dialog = EHG.shareDialog
+    if not dialog then
+        dialog = CreateFrame("Frame", "EbonholdGatherShareDialog", EHG.frame)
+        EHG.shareDialog = dialog
+        dialog:SetWidth(390)
+        dialog:SetHeight(350)
+        dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        dialog:SetFrameStrata("DIALOG")
+        dialog:SetFrameLevel(EHG.frame:GetFrameLevel() + 50)
+        dialog:SetClampedToScreen(true)
+        dialog:EnableMouse(true)
+        dialog:SetMovable(true)
+        dialog:RegisterForDrag("LeftButton")
+        dialog:SetScript("OnDragStart", function(self) self:StartMoving() end)
+        dialog:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        setBackdrop(dialog, THEME.background, THEME.border)
+        local function label(y, height, font)
+            local text = dialog:CreateFontString(nil, "ARTWORK", font or "GameFontHighlightSmall")
+            text:SetPoint("TOPLEFT", dialog, "TOPLEFT", 16, y)
+            text:SetWidth(358)
+            text:SetHeight(height)
+            text:SetJustifyH("LEFT")
+            text:SetTextColor(unpack(THEME.text))
+            return text
+        end
+        dialog.title = label(-16, 24, "GameFontNormalLarge")
+        dialog.help = label(-48, 48)
+        local panel = CreateFrame("Frame", nil, dialog)
+        panel:SetPoint("TOPLEFT", dialog, "TOPLEFT", 16, -102)
+        panel:SetWidth(358)
+        panel:SetHeight(158)
+        setBackdrop(panel, THEME.panel, THEME.borderSoft)
+        local scroll = CreateFrame("ScrollFrame", nil, panel)
+        scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 7, -7)
+        scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -7, 7)
+        scroll:EnableMouseWheel(true)
+        local edit = CreateFrame("EditBox", nil, scroll)
+        edit:SetWidth(344)
+        edit:SetHeight(144)
+        edit:SetMultiLine(true)
+        edit:SetAutoFocus(false)
+        edit:SetFontObject("GameFontHighlightSmall")
+        edit:SetMaxLetters(EHG.ShareMaxBytes + 1)
+        scroll:SetScrollChild(edit)
+        dialog.edit, dialog.scroll = edit, scroll
+        local function moveScroll(value)
+            scroll:SetVerticalScroll(math.max(0, math.min(value, math.max(0, edit:GetHeight() - scroll:GetHeight()))))
+        end
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            moveScroll((self:GetVerticalScroll() or 0) - delta * 36)
+        end)
+        edit:SetScript("OnTextChanged", function(self)
+            scroll:UpdateScrollChildRect()
+            if dialog.mode == "import" then dialog.status:SetText("") end
+        end)
+        edit:SetScript("OnCursorChanged", function(self, x, y, width, height)
+            local top = scroll:GetVerticalScroll() or 0
+            if -y < top then moveScroll(-y)
+            elseif -y + height > top + scroll:GetHeight() then moveScroll(-y + height - scroll:GetHeight()) end
+        end)
+        edit:SetScript("OnEscapePressed", function() dialog:Hide() end)
+        dialog.status = label(-268, 38)
+        dialog.importButton = makeButton(dialog, "Import", 16, -312, 90, 24, function()
+            local added, duplicates = EHG.ImportNodes(edit:GetText())
+            if added == nil then
+                dialog.status:SetText(duplicates)
+            else
+                dialog.status:SetText(string.format("Added: %d. Already known: %d.", added, duplicates))
+            end
+        end)
+        makeButton(dialog, "Close", 284, -312, 90, 24, function() dialog:Hide() end)
+        dialog:SetScript("OnHide", function() edit:ClearFocus() end)
+        UISpecialFrames = UISpecialFrames or {}
+        table.insert(UISpecialFrames, "EbonholdGatherShareDialog")
+    end
+    dialog.mode = mode
+    dialog.status:SetText("")
+    if mode == "export" then
+        dialog.title:SetText("Export Locations")
+        dialog.help:SetText("All saved locations on this realm. Press Ctrl+A, Ctrl+C and send the text to another player.")
+        dialog.importButton:Hide()
+        local data, count = EHG.ExportNodes()
+        dialog.edit:SetText(data or "")
+        dialog.status:SetText(data and string.format("%d location(s). Personal gather counts are not shared.", count) or count)
+    else
+        dialog.title:SetText("Import Locations")
+        dialog.help:SetText("Paste an EbonholdGather export (Ctrl+V), then press Import. Existing points and personal counts are kept.")
+        dialog.importButton:Show()
+        dialog.edit:SetText("")
+    end
+    dialog:Show()
+    dialog.edit:SetFocus()
+    dialog.edit:HighlightText()
+    dialog.scroll:SetVerticalScroll(0)
+end
+
 local function makeTabButton(parent, label, x, y, width, onClick)
     local button = CreateFrame("Button", nil, parent)
     button:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
@@ -293,7 +390,7 @@ local function makeDropdown(parent, prefix, x, width, optionsProvider, onSelect,
             popup.scroll:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -5, 5)
             popup.scroll:EnableMouseWheel(true)
             popup.child = CreateFrame("Frame", nil, popup.scroll)
-            popup.child:SetWidth(width - 10)
+            popup.child:SetWidth((self.popupWidth or width) - 10)
             popup.child:SetHeight(1)
             popup.scroll:SetScrollChild(popup.child)
             popup.entries = {}
@@ -306,7 +403,13 @@ local function makeDropdown(parent, prefix, x, width, optionsProvider, onSelect,
         end
         popup:ClearAllPoints()
         popup:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
-        popup:SetWidth(width)
+        local popupWidth = self.popupWidth or width
+        popup:SetWidth(popupWidth)
+        popup.child:SetWidth(popupWidth - 10)
+        if self.popupWidth then
+            popup:ClearAllPoints()
+            popup:SetPoint("TOPRIGHT", self, "BOTTOMRIGHT", 0, -2)
+        end
 
         local options = self.optionsProvider and self.optionsProvider() or {}
         local visibleRows = math.min(#options, 8)
@@ -337,7 +440,7 @@ local function makeDropdown(parent, prefix, x, width, optionsProvider, onSelect,
             end
             entry:ClearAllPoints()
             entry:SetPoint("TOPLEFT", popup.child, "TOPLEFT", 0, -((index - 1) * 24))
-            entry:SetWidth(width - 10)
+            entry:SetWidth(popupWidth - 10)
             entry.optionKey = option.key
             entry.optionLabel = option.label
             entry.owner = self
@@ -568,7 +671,42 @@ local function displayNodes(frame)
     setScrollContent(frame, -y + 4)
 end
 
-local function displayGuide(frame, guide, profession)
+local PROFESSION_SPELLS = { Herbalism = 2366, Mining = 2575, Skinning = 8613 }
+
+local function professionSkill(profession)
+    if not GetNumSkillLines or not GetSkillLineInfo then return nil end
+    local localizedName = GetSpellInfo and GetSpellInfo(PROFESSION_SPELLS[profession])
+    for index = 1, GetNumSkillLines() do
+        local name, isHeader, _, rank = GetSkillLineInfo(index)
+        if not isHeader and (name == localizedName or name == profession) then
+            -- Use the learned rank, without temporary or equipment bonuses.
+            return rank
+        end
+    end
+    return nil
+end
+
+local function stageMatchesSkill(stage, skill, isLast)
+    if not skill then return false end
+    local low, high = stage.range:match("^(%d+)%-(%d+)$")
+    low, high = tonumber(low), tonumber(high)
+    -- A shared boundary belongs to the next stage; 450 stays in the final stage.
+    return low and high and skill >= low and (skill < high or (isLast and skill == high))
+end
+
+local function guideStage(guide, skill)
+    for index, stage in ipairs(guide) do
+        if stageMatchesSkill(stage, skill, index == #guide) then return index end
+    end
+    return nil
+end
+
+local function displayGuide(frame, guide, profession, focusCurrent)
+    local oldScroll = frame.scrollBar:GetValue() or 0
+    local skill = professionSkill(profession)
+    local activeStage = guideStage(guide, skill)
+    local stageChanged = frame.guideProfession ~= profession or frame.guideStage ~= activeStage
+    frame.guideProfession, frame.guideStage = profession, activeStage
     local child = frame.scrollChild
     clearRows(child)
     local introText = profession == "Skinning"
@@ -616,7 +754,12 @@ local function displayGuide(frame, guide, profession)
             row.sources:SetTextColor(unpack(THEME.muted))
         end
         row.range:SetText(stage.range)
-        row.range:SetTextColor(THEME.cyan[1], THEME.cyan[2], THEME.cyan[3])
+        if stageMatchesSkill(stage, skill, index == #guide) then
+            row.range:SetTextColor(unpack(THEME.cyan))
+            row.background:SetVertexColor(THEME.cyan[1], THEME.cyan[2], THEME.cyan[3], 0.16)
+        else
+            row.range:SetTextColor(unpack(THEME.text))
+        end
         row.gather:SetText(stage.gather)
         row.zones:SetText("Zones: " .. stage.zones)
 
@@ -660,6 +803,12 @@ local function displayGuide(frame, guide, profession)
     end
 
     setScrollContent(frame, -y + 4)
+    local _, maximum = frame.scrollBar:GetMinMaxValues()
+    local offset = oldScroll
+    if focusCurrent or stageChanged then
+        offset = activeStage and ((activeStage - 1) * 142) or 0
+    end
+    frame.scrollBar:SetValue(math.max(0, math.min(offset, maximum)))
     frame.status:SetText(profession .. " guide | Wrath 3.3.5 | Faction-neutral zones")
 end
 
@@ -683,11 +832,11 @@ local function setTab(tab)
         frame.btnAll:Hide(); frame.btnHerbs:Hide(); frame.btnOre:Hide(); frame.btnSkins:Hide()
         frame.btnRoute:Hide(); frame.btnMap:Hide(); frame.btnClear:Hide()
         if tab == "herbalism" then
-            displayGuide(frame, EHG.HerbalismGuide, "Herbalism")
+            displayGuide(frame, EHG.HerbalismGuide, "Herbalism", true)
         elseif tab == "mining" then
-            displayGuide(frame, EHG.MiningGuide, "Mining")
+            displayGuide(frame, EHG.MiningGuide, "Mining", true)
         else
-            displayGuide(frame, EHG.SkinningGuide, "Skinning")
+            displayGuide(frame, EHG.SkinningGuide, "Skinning", true)
         end
     else
         if frame.guideIntro then frame.guideIntro:Hide() end
@@ -709,14 +858,14 @@ local function setTab(tab)
     EHG.RefreshMaps()
 end
 
-function EHG.RefreshUI()
+function EHG.RefreshUI(focusCurrent)
     if not EHG.frame or not EHG.frame:IsShown() then return end
     if EHG.currentTab == "herbalism" then
-        displayGuide(EHG.frame, EHG.HerbalismGuide, "Herbalism")
+        displayGuide(EHG.frame, EHG.HerbalismGuide, "Herbalism", focusCurrent)
     elseif EHG.currentTab == "mining" then
-        displayGuide(EHG.frame, EHG.MiningGuide, "Mining")
+        displayGuide(EHG.frame, EHG.MiningGuide, "Mining", focusCurrent)
     elseif EHG.currentTab == "skinning" then
-        displayGuide(EHG.frame, EHG.SkinningGuide, "Skinning")
+        displayGuide(EHG.frame, EHG.SkinningGuide, "Skinning", focusCurrent)
     else
         displayNodes(EHG.frame)
     end
@@ -724,7 +873,7 @@ end
 
 function EHG.ToggleUI()
     if not EHG.frame then return end
-    if EHG.frame:IsShown() then EHG.frame:Hide() else EHG.frame:Show(); EHG.RefreshUI() end
+    if EHG.frame:IsShown() then EHG.frame:Hide() else EHG.frame:Show(); EHG.RefreshUI(true) end
 end
 
 function EHG.CreateMinimapButton()
@@ -779,6 +928,7 @@ function EHG.CreateUI()
             self.activeDropdown.popup:Hide()
         end
         self.activeDropdown = nil
+        if EHG.shareDialog then EHG.shareDialog:Hide() end
     end)
     frame:SetClampedToScreen(true)
     setBackdrop(frame, THEME.background, THEME.border)
@@ -890,13 +1040,17 @@ function EHG.CreateUI()
         end
         options[#options + 1] = { key = "map", label = "Open Map" }
         options[#options + 1] = { key = "clear", label = "Clear Route" }
+        options[#options + 1] = { key = "export", label = "Export Locations" }
+        options[#options + 1] = { key = "import", label = "Import Locations" }
         if EHG.selectedResourceID then
             options[#options + 1] = { key = "back", label = "Back to Resources" }
         end
         return options
     end, function(action)
         frame.actionsButton:SetValue("actions", "Actions")
-        if action == "route" then
+        if action == "export" or action == "import" then
+            EHG.ShowShareDialog(action)
+        elseif action == "route" then
             EHG.BuildRoute()
         elseif action == "map" then
             if WorldMapFrame then WorldMapFrame:Show() end
@@ -913,6 +1067,7 @@ function EHG.CreateUI()
             EHG.RefreshMaps()
         end
     end, "actions", "Actions")
+    frame.actionsButton.popupWidth = 160
     frame.search = CreateFrame("EditBox", nil, frame)
     frame.search:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -130)
     frame.search:SetWidth(358)

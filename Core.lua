@@ -1,6 +1,6 @@
 local EHG = EbonholdGather
 
-EHG.version = "0.2.7"
+EHG.version = "0.2.8"
 EHG.filter = "all"
 EHG.zoneFilter = nil
 EHG.currentTab = "nodes"
@@ -119,6 +119,8 @@ local function closeEnough(a, b)
     local dx, dy = a.x - b.x, a.y - b.y
     return dx * dx + dy * dy <= 0.000004
 end
+
+EHG.SameNode = closeEnough
 
 function EHG.SaveGather(itemID, position)
     if not EHG.db or not position then return false end
@@ -452,6 +454,7 @@ local function handleEvent(_, event, ...)
             eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
             eventFrame:RegisterEvent("MINIMAP_ZONE_CHANGED")
             eventFrame:RegisterEvent("MINIMAP_UPDATE_ZOOM")
+            eventFrame:RegisterEvent("SKILL_LINES_CHANGED")
             -- Follow the player every rendered frame, without half-second jumps.
             eventFrame:SetScript("OnUpdate", function()
                 EHG.RefreshMinimap()
@@ -464,6 +467,8 @@ local function handleEvent(_, event, ...)
                 end)
             end
         end
+    elseif event == "SKILL_LINES_CHANGED" then
+        if EHG.currentTab ~= "nodes" and EHG.RefreshUI then EHG.RefreshUI() end
     elseif event == "UNIT_SPELLCAST_SENT" then
         beginGather(...)
     elseif event == "UNIT_SPELLCAST_STOP" then

@@ -1,4 +1,4 @@
-# Ebonhold Gather 
+# Ebonhold Gather
 
 An English-language gathering helper for the Wrath of the Lich King 3.3.5 client.
 
@@ -24,6 +24,18 @@ The leveling suggestions use Wowhead's Classic 1-300 profession routes and Wrath
 - [Herbalism in Wrath](https://www.wowhead.com/wotlk/guide/professions/herbalism/overview-leveling-routes)
 - [Mining in Wrath](https://www.wowhead.com/wotlk/guide/professions/mining/overview-leveling-routes)
 - [Skinning in Wrath](https://www.wowhead.com/wotlk/guide/professions/skinning/overview-leveling-routes)
+
+## Profession skill highlighting
+
+The Herbalism, Mining and Skinning guides highlight the stages matching your character's learned profession rank. Opening a profession tab scrolls to the matching stage; the highlight updates as your skill changes. Professions you have not learned are not highlighted. The main window size is unchanged.
+
+## Sharing locations
+
+In **Collected Nodes**, choose **Actions > Export Locations**. Copy all the text with Ctrl+A and Ctrl+C and send it to another EbonholdGather user (for example, in a text file through Discord). Exports include all saved locations on the current realm, regardless of the current filters. Large exports may exceed a chat message limit.
+
+The recipient chooses **Actions > Import Locations**, pastes the complete text and presses **Import**. Imports from multiple players are merged; nearby locations of the same resource are deduplicated using the same distance rule as personal gathers. Existing locations and personal gather counts are preserved. New imported locations start with zero personal gathers and can be used on the maps and in routes immediately.
+
+The exchange format is versioned and checksummed. Damaged data, unknown resources and exports from a different realm are rejected before any locations are added. It does not verify whether a supplied location is accurate in the game. Imports are saved in the normal realm database after logout or a UI reload; no addon files need editing.
 
 ## Artwork and license
 
